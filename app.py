@@ -266,6 +266,7 @@ def api_download():
     host = (parsed.hostname or "").lower()
     allowed = ("fbcdn.net", "cdninstagram.com", "googlevideo.com",
                "tiktokcdn.com", "tiktokcdn-us.com", "muscdn.com",
+               ".tiktok.com", "tiktokv.com", "tiktokcdn-eu.com",
                "snapcdn.app", "akamaized.net")
     if parsed.scheme != "https" or not any(host.endswith(a) for a in allowed):
         return jsonify({"ok": False, "error": "bad_url"}), 400
