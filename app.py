@@ -1,8 +1,11 @@
 import json
 import os
+import re
 import threading
+import urllib.parse
 
-from flask import Flask, jsonify, render_template_string, request, send_from_directory
+import requests as http_requests
+from flask import Flask, Response, jsonify, render_template_string, request, send_from_directory
 import yt_dlp
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -142,15 +145,21 @@ document.getElementById('goBtn').onclick = async () => {
     resultEl.innerHTML = html;
     document.getElementById('dlBtn').onclick = () => {
       const o = window._opts[document.getElementById('qsel').value];
-      counted();
-      window.open(o.url, '_blank');
+      const name = o.audio ? 'reels-audio.mp3' : 'reels-video.mp4';
+      const a = document.createElement('a');
+      a.href = '/api/download?url=' + encodeURIComponent(o.url) + '&name=' + name;
+      a.download = name;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(refreshCount, 2000);
     };
   } catch(e) { statusEl.textContent = 'সমস্যা হয়েছে, আবার চেষ্টা করো।'; }
   btn.disabled = false;
 };
-async function counted() {
+async function refreshCount() {
   try {
-    const r = await fetch('/api/count', { method: 'POST' });
+    const r = await fetch('/api/count');
     const d = await r.json();
     document.getElementById('count').textContent = bn(d.count);
   } catch(e) {}
@@ -244,6 +253,47 @@ def resolve():
         })
     except Exception:
         return jsonify({"ok": False, "error": "resolve_failed"})
+
+
+@app.route("/api/download")
+def api_download():
+    """Stream the file through this server with an attachment header,
+    so one click downloads it directly instead of playing it."""
+    url = request.args.get("url", "")
+    name = request.args.get("name", "reels-video.mp4")
+    name = re.sub(r"[^A-Za-z0-9._-]", "_", name) or "reels-video.mp4"
+    parsed = urllib.parse.urlparse(url)
+    host = (parsed.hostname or "").lower()
+    allowed = ("fbcdn.net", "cdninstagram.com", "googlevideo.com",
+               "tiktokcdn.com", "tiktokcdn-us.com", "muscdn.com",
+               "snapcdn.app", "akamaized.net")
+    if parsed.scheme != "https" or not any(host.endswith(a) for a in allowed):
+        return jsonify({"ok": False, "error": "bad_url"}), 400
+    try:
+        r = http_requests.get(
+            url,
+            headers={"User-Agent": "Mozilla/5.0 (Linux; Android 13) "
+                                   "AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36"},
+            stream=True, timeout=30)
+        r.raise_for_status()
+    except Exception:
+        return jsonify({"ok": False, "error": "fetch_failed"}), 502
+    bump_counter()
+
+    def gen():
+        try:
+            for chunk in r.iter_content(chunk_size=65536):
+                if chunk:
+                    yield chunk
+        finally:
+            r.close()
+
+    resp = Response(gen(), content_type=r.headers.get(
+        "Content-Type", "application/octet-stream"))
+    resp.headers["Content-Disposition"] = f'attachment; filename="{name}"'
+    if r.headers.get("Content-Length"):
+        resp.headers["Content-Length"] = r.headers["Content-Length"]
+    return resp
 
 
 @app.route("/api/count", methods=["POST"])
