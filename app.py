@@ -1,0 +1,251 @@
+import json
+import os
+import threading
+
+from flask import Flask, jsonify, render_template_string, request, send_from_directory
+import yt_dlp
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+COUNTER_FILE = os.path.join(BASE_DIR, "counter.json")
+_lock = threading.Lock()
+
+# The creator photo ships as base64 text in photo_data.py so the whole
+# project is plain-text files; write it into static/ on first run.
+try:
+    _photo_path = os.path.join(BASE_DIR, "static", "akash.jpg")
+    if not os.path.exists(_photo_path):
+        import base64
+        from photo_data import PHOTO_B64
+
+        os.makedirs(os.path.dirname(_photo_path), exist_ok=True)
+        with open(_photo_path, "wb") as _f:
+            _f.write(base64.b64decode(PHOTO_B64))
+except Exception:
+    pass
+
+app = Flask(__name__)
+
+
+def read_counter():
+    try:
+        with open(COUNTER_FILE, "r", encoding="utf-8") as f:
+            return int(json.load(f).get("count", 0))
+    except Exception:
+        return 0
+
+
+def bump_counter():
+    with _lock:
+        count = read_counter() + 1
+        with open(COUNTER_FILE, "w", encoding="utf-8") as f:
+            json.dump({"count": count}, f)
+        return count
+
+
+def bn(num):
+    """Convert a number to Bengali numerals with thousand separators."""
+    s = f"{int(num):,}"
+    return s.translate(str.maketrans("0123456789,", "০১২৩৪৫৬৭৮৯,"))
+
+
+PAGE = """<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>রিলস ডাউনলোডার — মোঃ আরিফুল ইসলাম আকাশ</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Bengali:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Noto Sans Bengali', sans-serif; background: #f2f4fb; color: #1c2333; }
+  header { background: linear-gradient(135deg, #2563eb, #7c3aed); color: #fff; padding: 28px 16px 22px; text-align: center; }
+  header h1 { font-size: 28px; font-weight: 800; }
+  header p { opacity: .92; margin-top: 6px; font-size: 15px; }
+  .counter { display: inline-block; margin-top: 14px; background: rgba(255,255,255,.18); border: 1px solid rgba(255,255,255,.35);
+             padding: 8px 18px; border-radius: 999px; font-weight: 600; font-size: 15px; }
+  .wrap { max-width: 1020px; margin: 0 auto; padding: 18px 14px 34px; display: grid; grid-template-columns: 1fr; gap: 16px; }
+  @media (min-width: 860px) { .wrap { grid-template-columns: 1.5fr 1fr; align-items: start; } }
+  .card { background: #fff; border-radius: 16px; padding: 20px; box-shadow: 0 4px 18px rgba(30,41,82,.08); }
+  .row { display: flex; gap: 8px; }
+  input[type=text] { flex: 1; min-width: 0; padding: 13px 14px; border: 2px solid #dbe1f2; border-radius: 12px; font-size: 16px; font-family: inherit; }
+  button { border: 0; border-radius: 12px; padding: 13px 18px; font-size: 16px; font-weight: 700; cursor: pointer; font-family: inherit; }
+  .paste { background: #eef2ff; color: #3730a3; }
+  .go { width: 100%; margin-top: 12px; background: linear-gradient(135deg, #2563eb, #7c3aed); color: #fff; font-size: 18px; }
+  .go:disabled { opacity: .55; }
+  .hint { margin-top: 10px; font-size: 13.5px; color: #5b6478; text-align: center; }
+  #status { margin-top: 14px; font-size: 15px; text-align: center; min-height: 22px; }
+  #result { margin-top: 8px; }
+  #result img.thumb { width: 100%; border-radius: 12px; }
+  #result h3 { margin: 12px 0 4px; font-size: 17px; }
+  .badge { display: inline-block; background: #e7f8ee; color: #137a3f; font-size: 13px; font-weight: 700; padding: 4px 10px; border-radius: 999px; margin-bottom: 10px; }
+  a.dl { display: block; text-decoration: none; text-align: center; background: #16a34a; color: #fff; font-weight: 700;
+         padding: 12px; border-radius: 12px; margin-top: 8px; font-size: 16px; }
+  a.dl.alt { background: #0ea5e9; }
+  .creator { text-align: center; }
+  .creator img { width: 150px; height: 150px; object-fit: cover; border-radius: 50%; border: 4px solid #7c3aed; }
+  .creator h2 { margin-top: 12px; font-size: 20px; }
+  .creator p { color: #5b6478; margin-top: 4px; font-size: 15px; }
+  .credit { margin-top: 12px; font-weight: 700; color: #3730a3; }
+  footer { text-align: center; color: #8a93a8; font-size: 13px; padding: 0 12px 26px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>🎬 রিলস ডাউনলোডার</h1>
+  <p>Facebook · Instagram · YouTube · TikTok — লিংক বসালেই ওয়াটারমার্ক ছাড়া ডাউনলোড</p>
+  <div class="counter">মোট ডাউনলোড: <span id="count">{{ count_bn }}</span>টি ভিডিও ডাউনলোড হয়েছে</div>
+</header>
+<div class="wrap">
+  <div class="card">
+    <div class="row">
+      <input type="text" id="url" placeholder="এখানে ভিডিওর লিংক বসাও...">
+      <button class="paste" id="pasteBtn">পেস্ট</button>
+    </div>
+    <button class="go" id="goBtn">⬇️ ডাউনলোড অপশন দেখো</button>
+    <div class="hint">ভিডিওটি পাবলিক হতে হবে। ডাউনলোড হবে ওয়াটারমার্ক ছাড়া আসল ফাইল।</div>
+    <div id="status"></div>
+    <div id="result"></div>
+  </div>
+  <div class="card creator">
+    <img src="/static/akash.jpg" alt="মোঃ আরিফুল ইসলাম আকাশ">
+    <h2>মোঃ আরিফুল ইসলাম আকাশ</h2>
+    <p>Diploma in Mechanical Technology — Diploma Engineer</p>
+    <p>কুষ্টিয়া, বাংলাদেশ</p>
+    <div class="credit">ওয়েবসাইটটি তৈরি করেছেন মোঃ আরিফুল ইসলাম আকাশ</div>
+  </div>
+</div>
+<footer>রিলস ডাউনলোডার — সবার জন্য উন্মুক্ত</footer>
+<script>
+const bn = n => Number(n).toLocaleString('en-IN').replace(/[0-9]/g, d => '০১২৩৪৫৬৭৮৯'[d]);
+const statusEl = document.getElementById('status');
+const resultEl = document.getElementById('result');
+document.getElementById('pasteBtn').onclick = async () => {
+  try { document.getElementById('url').value = await navigator.clipboard.readText(); } catch(e) {}
+};
+document.getElementById('goBtn').onclick = async () => {
+  const url = document.getElementById('url').value.trim();
+  if (!url) { statusEl.textContent = 'আগে লিংক বসাও।'; return; }
+  const btn = document.getElementById('goBtn');
+  btn.disabled = true; resultEl.innerHTML = '';
+  statusEl.textContent = 'ভিডিও খোঁজা হচ্ছে... একটু অপেক্ষা করো।';
+  try {
+    const r = await fetch('/api/resolve', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({url}) });
+    const data = await r.json();
+    if (!data.ok) { statusEl.textContent = 'দুঃখিত, ভিডিওটা পাওয়া যায়নি। লিংকটা ঠিক আছে তো? ভিডিওটা পাবলিক কিনা দেখো।'; btn.disabled = false; return; }
+    statusEl.textContent = '';
+    let html = '';
+    if (data.thumbnail) html += '<img class="thumb" src="' + data.thumbnail + '">';
+    html += '<h3>' + (data.title || 'ভিডিও') + '</h3>';
+    html += '<span class="badge">ওয়াটারমার্ক ছাড়া — আসল ভিডিও ফাইল ডাউনলোড হবে</span>';
+    data.options.forEach((o, i) => {
+      html += '<a class="dl' + (o.audio ? ' alt' : '') + '" href="' + o.url + '" download target="_blank" rel="noopener" onclick="counted()">' + o.label + '</a>';
+    });
+    resultEl.innerHTML = html;
+  } catch(e) { statusEl.textContent = 'সমস্যা হয়েছে, আবার চেষ্টা করো।'; }
+  btn.disabled = false;
+};
+async function counted() {
+  try {
+    const r = await fetch('/api/count', { method: 'POST' });
+    const d = await r.json();
+    document.getElementById('count').textContent = bn(d.count);
+  } catch(e) {}
+}
+</script>
+</body>
+</html>
+"""
+
+
+@app.route("/")
+def home():
+    return render_template_string(PAGE, count_bn=bn(read_counter()))
+
+
+@app.route("/static/<path:name>")
+def static_files(name):
+    return send_from_directory(os.path.join(BASE_DIR, "static"), name)
+
+
+def pick_options(info):
+    formats = info.get("formats") or []
+    videos = []
+    audios = []
+    for f in formats:
+        url = f.get("url")
+        if not url:
+            continue
+        fid = (f.get("format_id") or "").lower()
+        raw_v = f.get("vcodec")
+        raw_a = f.get("acodec")
+        # Skip watermarked variants when the id/url hints at a watermark.
+        wm = "wmplay" in fid or "watermark" in url.lower()
+        # Facebook's hd/sd formats carry no codec metadata but are full
+        # muxed mp4 files (video + sound together).
+        muxed_unknown = raw_v is None and raw_a is None and (f.get("ext") == "mp4")
+        if (raw_v and raw_v != "none" and raw_a and raw_a != "none") or muxed_unknown:
+            height = f.get("height") or (720 if fid == "hd" else 360 if fid == "sd" else 0)
+            videos.append((height, wm, f))
+        elif (not raw_v or raw_v == "none") and raw_a and raw_a != "none":
+            audios.append((f.get("abr") or 0, wm, f))
+    # Prefer non-watermarked, then highest quality.
+    videos.sort(key=lambda t: (t[1], -t[0]))
+    audios.sort(key=lambda t: (t[1], -t[0]))
+
+    options = []
+    seen_heights = set()
+    for height, wm, f in videos:
+        if height in seen_heights and height != 0:
+            continue
+        seen_heights.add(height)
+        label = "🎬 ভিডিও ডাউনলোড"
+        if height:
+            label += f" ({bn(height)}p)"
+        label += " — ওয়াটারমার্ক ছাড়া"
+        options.append({"label": label, "url": f["url"], "audio": False})
+        if len(options) >= 3:
+            break
+    if not options and info.get("url"):
+        options.append({"label": "🎬 ভিডিও ডাউনলোড — ওয়াটারমার্ক ছাড়া",
+                        "url": info["url"], "audio": False})
+    if audios:
+        options.append({"label": "🎵 শুধু অডিও (MP3)",
+                        "url": audios[0][2]["url"], "audio": True})
+    return options
+
+
+@app.route("/api/resolve", methods=["POST"])
+def resolve():
+    data = request.get_json(silent=True) or {}
+    url = (data.get("url") or "").strip()
+    if not url:
+        return jsonify({"ok": False, "error": "no_url"})
+    try:
+        ydl_opts = {"quiet": True, "no_warnings": True, "noplaylist": True}
+        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+            info = ydl.extract_info(url, download=False)
+        options = pick_options(info)
+        if not options:
+            return jsonify({"ok": False, "error": "no_formats"})
+        return jsonify({
+            "ok": True,
+            "title": info.get("title") or "",
+            "thumbnail": info.get("thumbnail") or "",
+            "options": options,
+        })
+    except Exception:
+        return jsonify({"ok": False, "error": "resolve_failed"})
+
+
+@app.route("/api/count", methods=["POST"])
+def count_post():
+    return jsonify({"count": bump_counter()})
+
+
+@app.route("/api/count", methods=["GET"])
+def count_get():
+    return jsonify({"count": read_counter()})
+
+
+if __name__ == "__main__":
+    app.run(host="0.0.0.0", port=int(os.environ.get("PORT", "5000")))
