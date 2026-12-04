@@ -61,12 +61,14 @@ PAGE = """<!DOCTYPE html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>রিলস ডাউনলোডার — মোঃ আরিফুল ইসলাম আকাশ</title>
+<link rel="icon" type="image/svg+xml" href="/static/logo.svg">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Bengali:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body { font-family: 'Noto Sans Bengali', sans-serif; background: #f2f4fb; color: #1c2333; }
   header { background: linear-gradient(135deg, #2563eb, #7c3aed); color: #fff; padding: 28px 16px 22px; text-align: center; }
   header h1 { font-size: 28px; font-weight: 800; }
+  .logo { width: 46px; height: 46px; border-radius: 11px; vertical-align: -11px; margin-right: 8px; box-shadow: 0 2px 8px rgba(0,0,0,.25); }
   header p { opacity: .92; margin-top: 6px; font-size: 15px; }
   .counter { display: inline-block; margin-top: 14px; background: rgba(255,255,255,.18); border: 1px solid rgba(255,255,255,.35);
              padding: 8px 18px; border-radius: 999px; font-weight: 600; font-size: 15px; }
@@ -102,7 +104,7 @@ PAGE = """<!DOCTYPE html>
 </head>
 <body>
 <header>
-  <h1>🎬 রিলস ডাউনলোডার</h1>
+  <h1><img class="logo" src="/static/logo.svg" alt="রিলস ডাউনলোডার লোগো">রিলস ডাউনলোডার</h1>
   <p>Facebook · Instagram · YouTube · TikTok — লিংক বসালেই ওয়াটারমার্ক ছাড়া ডাউনলোড</p>
   <div class="counter">মোট ডাউনলোড: <span id="count">{{ count_bn }}</span>টি ভিডিও ডাউনলোড হয়েছে</div>
 </header>
