@@ -96,8 +96,7 @@ PAGE = """<!DOCTYPE html>
   header p { opacity: .92; margin-top: 6px; font-size: 15px; }
   .counter { display: inline-block; margin-top: 14px; background: rgba(255,255,255,.18); border: 1px solid rgba(255,255,255,.35);
              padding: 8px 18px; border-radius: 999px; font-weight: 600; font-size: 15px; }
-  .wrap { max-width: 1020px; margin: 0 auto; padding: 18px 14px 34px; display: grid; grid-template-columns: 1fr; gap: 16px; }
-  @media (min-width: 860px) { .wrap { grid-template-columns: 1.5fr 1fr; align-items: start; } }
+  .wrap { max-width: 860px; margin: 0 auto; padding: 18px 14px 34px; }
   .card { background: #fff; border-radius: 16px; padding: 20px; box-shadow: 0 4px 18px rgba(30,41,82,.08); }
   .row { display: flex; gap: 8px; }
   input[type=text] { flex: 1; min-width: 0; padding: 13px 14px; border: 2px solid #dbe1f2; border-radius: 12px; font-size: 16px; font-family: inherit; }
