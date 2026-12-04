@@ -16,20 +16,6 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 COUNTER_FILE = os.path.join(BASE_DIR, "counter.json")
 _lock = threading.Lock()
 
-# The creator photo ships as base64 text in photo_data.py so the whole
-# project is plain-text files; write it into static/ on first run.
-try:
-    _photo_path = os.path.join(BASE_DIR, "static", "akash.jpg")
-    if not os.path.exists(_photo_path):
-        import base64
-        from photo_data import PHOTO_B64
-
-        os.makedirs(os.path.dirname(_photo_path), exist_ok=True)
-        with open(_photo_path, "wb") as _f:
-            _f.write(base64.b64decode(PHOTO_B64))
-except Exception:
-    pass
-
 app = Flask(__name__)
 
 
@@ -121,14 +107,13 @@ PAGE = """<!DOCTYPE html>
     <div id="result"></div>
   </div>
   <div class="card creator">
-    <img src="/static/akash.jpg" alt="মোঃ আরিফুল ইসলাম আকাশ">
     <h2>মোঃ আরিফুল ইসলাম আকাশ</h2>
     <p>Diploma in Mechanical Technology — Diploma Engineer</p>
     <p>কুষ্টিয়া, বাংলাদেশ</p>
     <div class="credit">ওয়েবসাইটটি তৈরি করেছেন মোঃ আরিফুল ইসলাম আকাশ</div>
   </div>
 </div>
-<footer>রিলস ডাউনলোডার — সবার জন্য উন্মুক্ত</footer>
+<footer>রিলস ডাউনলোডার — সবার জন্য উন্মুক্ত<br>ওয়েবসাইটটি তৈরি করেছেন মোঃ আরিফুল ইসলাম আকাশ</footer>
 <script>
 const bn = n => Number(n).toLocaleString('en-IN').replace(/[0-9]/g, d => '০১২৩৪৫৬৭৮৯'[d]);
 const statusEl = document.getElementById('status');
