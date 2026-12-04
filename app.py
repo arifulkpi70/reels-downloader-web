@@ -1,6 +1,10 @@
+import glob
 import json
 import os
 import re
+import subprocess
+import sys
+import tempfile
 import threading
 import urllib.parse
 
@@ -138,6 +142,7 @@ document.getElementById('goBtn').onclick = async () => {
     if (!data.ok) { statusEl.textContent = 'দুঃখিত, ভিডিওটা পাওয়া যায়নি। লিংকটা ঠিক আছে তো? ভিডিওটা পাবলিক কিনা দেখো।'; btn.disabled = false; return; }
     statusEl.textContent = '';
     window._opts = data.options;
+    window._pageUrl = url;
     let html = '';
     if (data.thumbnail) html += '<img class="thumb" src="' + data.thumbnail + '">';
     html += '<select id="qsel">' + data.options.map((o, i) => '<option value="' + i + '">' + o.label + '</option>').join('') + '</select>';
@@ -147,7 +152,13 @@ document.getElementById('goBtn').onclick = async () => {
       const o = window._opts[document.getElementById('qsel').value];
       const name = o.audio ? 'reels-audio.mp3' : 'reels-video.mp4';
       const a = document.createElement('a');
-      a.href = '/api/download?url=' + encodeURIComponent(o.url) + '&name=' + name;
+      if (o.fid && (window._pageUrl || '').includes('tiktok')) {
+        // TikTok's CDN blocks direct fetching, so the server downloads
+        // this one with yt-dlp itself and then hands over the file.
+        a.href = '/api/tt-download?page=' + encodeURIComponent(window._pageUrl) + '&fid=' + encodeURIComponent(o.fid) + '&name=' + name;
+      } else {
+        a.href = '/api/download?url=' + encodeURIComponent(o.url) + '&name=' + name + '&h=' + encodeURIComponent(JSON.stringify(o.headers || {}));
+      }
       a.download = name;
       document.body.appendChild(a);
       a.click();
@@ -220,15 +231,21 @@ def pick_options(info):
             label = f"{bn(height)}p কোয়ালিটি"
         else:
             label = "ভিডিও কোয়ালিটি"
-        options.append({"label": label, "url": f["url"], "audio": False})
+        options.append({"label": label, "url": f["url"], "audio": False,
+                        "fid": f.get("format_id") or "",
+                        "headers": f.get("http_headers") or {}})
         if len(options) >= 3:
             break
     if not options and info.get("url"):
         options.append({"label": "ভিডিও কোয়ালিটি",
-                        "url": info["url"], "audio": False})
+                        "url": info["url"], "audio": False,
+                        "fid": info.get("format_id") or "",
+                        "headers": info.get("http_headers") or {}})
     if audios:
         options.append({"label": "শুধু অডিও (MP3)",
-                        "url": audios[0][2]["url"], "audio": True})
+                        "url": audios[0][2]["url"], "audio": True,
+                        "fid": audios[0][2].get("format_id") or "",
+                        "headers": audios[0][2].get("http_headers") or {}})
     return options
 
 
@@ -270,12 +287,22 @@ def api_download():
                "snapcdn.app", "akamaized.net")
     if parsed.scheme != "https" or not any(host.endswith(a) for a in allowed):
         return jsonify({"ok": False, "error": "bad_url"}), 400
+    # TikTok's CDN rejects the file unless the fetch carries the same
+    # headers yt-dlp used when resolving (its User-Agent + Referer), so
+    # the page passes those headers along with the download link.
+    fetch_headers = {"User-Agent": "Mozilla/5.0 (Linux; Android 13) "
+                                   "AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36"}
     try:
-        r = http_requests.get(
-            url,
-            headers={"User-Agent": "Mozilla/5.0 (Linux; Android 13) "
-                                   "AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36"},
-            stream=True, timeout=30)
+        extra = json.loads(request.args.get("h") or "{}")
+        if isinstance(extra, dict):
+            for k, v in extra.items():
+                if isinstance(k, str) and isinstance(v, str):
+                    fetch_headers[k] = v
+    except Exception:
+        pass
+    try:
+        r = http_requests.get(url, headers=fetch_headers,
+                              stream=True, timeout=30)
         r.raise_for_status()
     except Exception:
         return jsonify({"ok": False, "error": "fetch_failed"}), 502
@@ -294,6 +321,63 @@ def api_download():
     resp.headers["Content-Disposition"] = f'attachment; filename="{name}"'
     if r.headers.get("Content-Length"):
         resp.headers["Content-Length"] = r.headers["Content-Length"]
+    return resp
+
+
+@app.route("/api/tt-download")
+def tt_download():
+    """TikTok only: TikTok's CDN (Akamai) refuses a plain proxied fetch
+    of the resolved file URL, so download it here with yt-dlp itself
+    (browser impersonation + the extractor's own session) and then
+    serve the finished file as an attachment."""
+    page = (request.args.get("page") or "").strip()
+    fid = (request.args.get("fid") or "").strip()
+    name = request.args.get("name", "reels-video.mp4")
+    name = re.sub(r"[^A-Za-z0-9._-]", "_", name) or "reels-video.mp4"
+    host = (urllib.parse.urlparse(page).hostname or "").lower()
+    if not (host == "tiktok.com" or host.endswith(".tiktok.com")):
+        return jsonify({"ok": False, "error": "bad_page"}), 400
+    if not re.fullmatch(r"[A-Za-z0-9_+\-.]+", fid or ""):
+        fid = "best"
+    tmpdir = tempfile.mkdtemp(prefix="ttdl-")
+    outtmpl = os.path.join(tmpdir, "video.%(ext)s")
+    base_cmd = [sys.executable, "-m", "yt_dlp", "--no-playlist",
+                "--no-warnings", "-f", fid + "/best", "-o", outtmpl]
+    try:
+        proc = subprocess.run(base_cmd + ["--impersonate", "chrome", page],
+                              capture_output=True, timeout=240)
+        files = [p for p in glob.glob(os.path.join(tmpdir, "video.*"))
+                 if not p.endswith(".part")]
+        if proc.returncode != 0 or not files:
+            proc = subprocess.run(base_cmd + [page],
+                                  capture_output=True, timeout=240)
+            files = [p for p in glob.glob(os.path.join(tmpdir, "video.*"))
+                     if not p.endswith(".part")]
+        if not files:
+            return jsonify({"ok": False, "error": "tt_failed"}), 502
+    except Exception:
+        return jsonify({"ok": False, "error": "tt_failed"}), 502
+    path = max(files, key=os.path.getsize)
+    bump_counter()
+
+    def gen():
+        try:
+            with open(path, "rb") as fh:
+                while True:
+                    chunk = fh.read(65536)
+                    if not chunk:
+                        break
+                    yield chunk
+        finally:
+            try:
+                os.remove(path)
+                os.rmdir(tmpdir)
+            except Exception:
+                pass
+
+    resp = Response(gen(), content_type="video/mp4")
+    resp.headers["Content-Disposition"] = f'attachment; filename="{name}"'
+    resp.headers["Content-Length"] = str(os.path.getsize(path))
     return resp
 
 
