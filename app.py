@@ -77,6 +77,7 @@ PAGE = """<!DOCTYPE html>
   input[type=text] { flex: 1; min-width: 0; padding: 13px 14px; border: 2px solid #dbe1f2; border-radius: 12px; font-size: 16px; font-family: inherit; }
   button { border: 0; border-radius: 12px; padding: 13px 18px; font-size: 16px; font-weight: 700; cursor: pointer; font-family: inherit; }
   .paste { background: #eef2ff; color: #3730a3; }
+  .clear { background: #fee2e2; color: #991b1b; }
   .go { width: 100%; margin-top: 12px; background: linear-gradient(135deg, #2563eb, #7c3aed); color: #fff; font-size: 18px; }
   .go:disabled { opacity: .55; }
   .hint { margin-top: 10px; font-size: 13.5px; color: #5b6478; text-align: center; }
@@ -108,6 +109,7 @@ PAGE = """<!DOCTYPE html>
     <div class="row">
       <input type="text" id="url" placeholder="এখানে ভিডিওর লিংক বসাও...">
       <button class="paste" id="pasteBtn">পেস্ট</button>
+      <button class="clear" id="clearBtn">মুছো</button>
     </div>
     <button class="go" id="goBtn">⬇️ ডাউনলোড অপশন দেখো</button>
     <div class="hint">ভিডিওটি পাবলিক হতে হবে। ডাউনলোড হবে ওয়াটারমার্ক ছাড়া আসল ফাইল।</div>
@@ -129,6 +131,13 @@ const statusEl = document.getElementById('status');
 const resultEl = document.getElementById('result');
 document.getElementById('pasteBtn').onclick = async () => {
   try { document.getElementById('url').value = await navigator.clipboard.readText(); } catch(e) {}
+};
+document.getElementById('clearBtn').onclick = () => {
+  const inp = document.getElementById('url');
+  inp.value = '';
+  resultEl.innerHTML = '';
+  statusEl.textContent = '';
+  inp.focus();
 };
 document.getElementById('goBtn').onclick = async () => {
   const url = document.getElementById('url').value.trim();
