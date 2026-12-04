@@ -144,12 +144,6 @@ PAGE = """<!DOCTYPE html>
     <div id="status"></div>
     <div id="result"></div>
   </div>
-  <div class="card creator">
-    <h2>মোঃ আরিফুল ইসলাম আকাশ</h2>
-    <p>Diploma in Mechanical Technology — Diploma Engineer</p>
-    <p>কুষ্টিয়া, বাংলাদেশ</p>
-    <div class="credit">ওয়েবসাইটটি তৈরি করেছেন মোঃ আরিফুল ইসলাম আকাশ</div>
-  </div>
 </div>
 <footer>রিলস ডাউনলোডার — সবার জন্য উন্মুক্ত<br>ওয়েবসাইটটি তৈরি করেছেন মোঃ আরিফুল ইসলাম আকাশ</footer>
 <script>
