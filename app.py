@@ -76,6 +76,7 @@ PAGE = """<!DOCTYPE html>
   #status { margin-top: 14px; font-size: 15px; text-align: center; min-height: 22px; }
   #result { margin-top: 8px; }
   #result img.thumb { width: 100%; border-radius: 12px; }
+  #result select { width: 100%; margin-top: 12px; padding: 13px 14px; border: 2px solid #dbe1f2; border-radius: 12px; font-size: 16px; font-family: inherit; background: #fff; }
   #result h3 { margin: 12px 0 4px; font-size: 17px; }
   .badge { display: inline-block; background: #e7f8ee; color: #137a3f; font-size: 13px; font-weight: 700; padding: 4px 10px; border-radius: 999px; margin-bottom: 10px; }
   a.dl { display: block; text-decoration: none; text-align: center; background: #16a34a; color: #fff; font-weight: 700;
@@ -133,14 +134,17 @@ document.getElementById('goBtn').onclick = async () => {
     const data = await r.json();
     if (!data.ok) { statusEl.textContent = 'দুঃখিত, ভিডিওটা পাওয়া যায়নি। লিংকটা ঠিক আছে তো? ভিডিওটা পাবলিক কিনা দেখো।'; btn.disabled = false; return; }
     statusEl.textContent = '';
+    window._opts = data.options;
     let html = '';
     if (data.thumbnail) html += '<img class="thumb" src="' + data.thumbnail + '">';
-    html += '<h3>' + (data.title || 'ভিডিও') + '</h3>';
-    html += '<span class="badge">ওয়াটারমার্ক ছাড়া — আসল ভিডিও ফাইল ডাউনলোড হবে</span>';
-    data.options.forEach((o, i) => {
-      html += '<a class="dl' + (o.audio ? ' alt' : '') + '" href="' + o.url + '" download target="_blank" rel="noopener" onclick="counted()">' + o.label + '</a>';
-    });
+    html += '<select id="qsel">' + data.options.map((o, i) => '<option value="' + i + '">' + o.label + '</option>').join('') + '</select>';
+    html += '<button class="go" id="dlBtn">⬇️ ডাউনলোড</button>';
     resultEl.innerHTML = html;
+    document.getElementById('dlBtn').onclick = () => {
+      const o = window._opts[document.getElementById('qsel').value];
+      counted();
+      window.open(o.url, '_blank');
+    };
   } catch(e) { statusEl.textContent = 'সমস্যা হয়েছে, আবার চেষ্টা করো।'; }
   btn.disabled = false;
 };
@@ -198,18 +202,23 @@ def pick_options(info):
         if height in seen_heights and height != 0:
             continue
         seen_heights.add(height)
-        label = "🎬 ভিডিও ডাউনলোড"
-        if height:
-            label += f" ({bn(height)}p)"
-        label += " — ওয়াটারমার্ক ছাড়া"
+        fid = (f.get("format_id") or "").lower()
+        if fid == "hd":
+            label = "HD কোয়ালিটি"
+        elif fid == "sd":
+            label = "SD কোয়ালিটি"
+        elif height:
+            label = f"{bn(height)}p কোয়ালিটি"
+        else:
+            label = "ভিডিও কোয়ালিটি"
         options.append({"label": label, "url": f["url"], "audio": False})
         if len(options) >= 3:
             break
     if not options and info.get("url"):
-        options.append({"label": "🎬 ভিডিও ডাউনলোড — ওয়াটারমার্ক ছাড়া",
+        options.append({"label": "ভিডিও কোয়ালিটি",
                         "url": info["url"], "audio": False})
     if audios:
-        options.append({"label": "🎵 শুধু অডিও (MP3)",
+        options.append({"label": "শুধু অডিও (MP3)",
                         "url": audios[0][2]["url"], "audio": True})
     return options
 
