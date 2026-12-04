@@ -19,7 +19,24 @@ _lock = threading.Lock()
 app = Flask(__name__)
 
 
-def read_counter():
+# The download counter lives in a permanent external counter store
+# (Abacus) because Render's free filesystem is wiped on every deploy,
+# which kept resetting the local counter file to zero. The local file
+# remains only as a fallback cache if the store is unreachable.
+_COUNTER_API = "https://abacus.jasoncameron.dev"
+_COUNTER_NS = "akash-reels-downloader"
+_COUNTER_KEY = "downloads"
+
+
+def _counter_remote(action):
+    r = http_requests.get(
+        f"{_COUNTER_API}/{action}/{_COUNTER_NS}/{_COUNTER_KEY}", timeout=4
+    )
+    r.raise_for_status()
+    return int(r.json().get("value", 0))
+
+
+def _read_local_counter():
     try:
         with open(COUNTER_FILE, "r", encoding="utf-8") as f:
             return int(json.load(f).get("count", 0))
@@ -27,12 +44,33 @@ def read_counter():
         return 0
 
 
-def bump_counter():
-    with _lock:
-        count = read_counter() + 1
+def _save_local_counter(count):
+    try:
         with open(COUNTER_FILE, "w", encoding="utf-8") as f:
             json.dump({"count": count}, f)
+    except Exception:
+        pass
+
+
+def read_counter():
+    try:
+        count = _counter_remote("get")
+        _save_local_counter(count)
         return count
+    except Exception:
+        return _read_local_counter()
+
+
+def bump_counter():
+    with _lock:
+        try:
+            count = _counter_remote("hit")
+            _save_local_counter(count)
+            return count
+        except Exception:
+            count = _read_local_counter() + 1
+            _save_local_counter(count)
+            return count
 
 
 def bn(num):
