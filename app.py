@@ -78,6 +78,8 @@ PAGE = """<!DOCTYPE html>
   button { border: 0; border-radius: 12px; padding: 13px 18px; font-size: 16px; font-weight: 700; cursor: pointer; font-family: inherit; }
   .paste { background: #eef2ff; color: #3730a3; }
   .clear { background: #fee2e2; color: #991b1b; }
+  #clearBtn { display: none; }
+  #clearBtn.show { display: block; }
   .go { width: 100%; margin-top: 12px; background: linear-gradient(135deg, #2563eb, #7c3aed); color: #fff; font-size: 18px; }
   .go:disabled { opacity: .55; }
   .hint { margin-top: 10px; font-size: 13.5px; color: #5b6478; text-align: center; }
@@ -129,16 +131,22 @@ PAGE = """<!DOCTYPE html>
 const bn = n => Number(n).toLocaleString('en-IN').replace(/[0-9]/g, d => '০১২৩৪৫৬৭৮৯'[d]);
 const statusEl = document.getElementById('status');
 const resultEl = document.getElementById('result');
+const urlInp = document.getElementById('url');
+const clearBtnEl = document.getElementById('clearBtn');
+function syncClearBtn() { clearBtnEl.classList.toggle('show', urlInp.value.length > 0); }
+urlInp.addEventListener('input', syncClearBtn);
 document.getElementById('pasteBtn').onclick = async () => {
-  try { document.getElementById('url').value = await navigator.clipboard.readText(); } catch(e) {}
+  try { urlInp.value = await navigator.clipboard.readText(); } catch(e) {}
+  syncClearBtn();
 };
-document.getElementById('clearBtn').onclick = () => {
-  const inp = document.getElementById('url');
-  inp.value = '';
+clearBtnEl.onclick = () => {
+  urlInp.value = '';
   resultEl.innerHTML = '';
   statusEl.textContent = '';
-  inp.focus();
+  syncClearBtn();
+  urlInp.focus();
 };
+syncClearBtn();
 document.getElementById('goBtn').onclick = async () => {
   const url = document.getElementById('url').value.trim();
   if (!url) { statusEl.textContent = 'আগে লিংক বসাও।'; return; }
